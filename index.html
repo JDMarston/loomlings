@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Stitchmouse — Peaceful Loom Threading</title>
+  <meta name="description" content="A peaceful browser toy where a tiny mouse threads a randomly generated knitting loom." />
+  <script>window.p5 && (p5.disableFriendlyErrors = true);</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.3/p5.min.js"></script>
+  <style>
+    :root {
+      --bg: #f7efe2;
+      --paper: rgba(255, 250, 239, 0.9);
+      --ink: #30241e;
+      --muted: #7f6b5f;
+      --wood: #c89059;
+      --accent: #7c5cff;
+      --accent-2: #2f9d7e;
+      --line: rgba(83, 57, 41, 0.18);
+      --shadow: 0 18px 60px rgba(74, 48, 31, 0.16);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 20% 10%, rgba(255,255,255,0.9), transparent 25%),
+        radial-gradient(circle at 90% 20%, rgba(239, 207, 161, 0.28), transparent 22%),
+        linear-gradient(135deg, #f8eddd 0%, #f3e2ca 100%);
+      overflow: hidden;
+    }
+
+    body.reduced-motion * { scroll-behavior: auto !important; }
+    body.high-contrast {
+      --bg: #fffdf3;
+      --paper: #fff;
+      --ink: #111;
+      --muted: #333;
+      --wood: #9b5d1e;
+      --accent: #005fcc;
+      --accent-2: #006b3d;
+      --line: rgba(0,0,0,0.34);
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      grid-template-columns: minmax(250px, 340px) 1fr;
+      gap: 16px;
+      padding: 18px;
+    }
+
+    aside {
+      position: relative;
+      z-index: 2;
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-height: calc(100vh - 36px);
+      overflow: auto;
+      padding: 18px;
+      border: 1px solid rgba(112, 80, 56, 0.18);
+      border-radius: 28px;
+      background: var(--paper);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    main {
+      min-width: 0;
+      position: relative;
+      border-radius: 34px;
+      overflow: hidden;
+      border: 1px solid rgba(112, 80, 56, 0.16);
+      background:
+        linear-gradient(90deg, rgba(255,255,255,0.25) 1px, transparent 1px),
+        linear-gradient(rgba(255,255,255,0.22) 1px, transparent 1px),
+        #e7c79c;
+      background-size: 34px 34px;
+      box-shadow: var(--shadow);
+    }
+
+    #canvas-holder { position: absolute; inset: 0; }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.7rem, 4vw, 2.45rem);
+      line-height: 0.95;
+      letter-spacing: -0.07em;
+    }
+
+    .subtitle {
+      margin: 4px 0 2px;
+      color: var(--muted);
+      font-size: 0.96rem;
+      line-height: 1.45;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 13px;
+      background: rgba(255,255,255,0.42);
+    }
+
+    .small-title {
+      margin: 0 0 8px;
+      font-size: 0.77rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 800;
+    }
+
+    .buttons { display: grid; gap: 9px; }
+    .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+
+    button, select {
+      appearance: none;
+      border: 1px solid rgba(70, 43, 28, 0.18);
+      border-radius: 15px;
+      padding: 10px 12px;
+      color: var(--ink);
+      background: rgba(255,255,255,0.72);
+      font: inherit;
+      font-weight: 750;
+      cursor: pointer;
+      box-shadow: 0 7px 18px rgba(76, 53, 36, 0.08);
+    }
+
+    button:hover, button:focus-visible, select:hover, select:focus-visible {
+      transform: translateY(-1px);
+      outline: 3px solid rgba(124, 92, 255, 0.25);
+    }
+
+    button.primary {
+      color: white;
+      border-color: transparent;
+      background: linear-gradient(135deg, var(--accent), #b46cf5);
+    }
+
+    button.good {
+      color: white;
+      border-color: transparent;
+      background: linear-gradient(135deg, var(--accent-2), #7bbf70);
+    }
+
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .swatch {
+      position: relative;
+      height: 42px;
+      padding: 0;
+      overflow: hidden;
+      border-radius: 14px;
+    }
+
+    .swatch[aria-pressed="true"] {
+      outline: 4px solid rgba(48, 36, 30, 0.32);
+      outline-offset: 1px;
+    }
+
+    .swatch::after {
+      content: attr(data-label);
+      position: absolute;
+      inset: auto 4px 3px;
+      padding: 2px 3px;
+      border-radius: 6px;
+      color: #1a130f;
+      background: rgba(255,255,255,0.72);
+      font-size: 0.58rem;
+      font-weight: 900;
+      text-align: center;
+    }
+
+    label.toggle {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin: 7px 0 0;
+      color: var(--muted);
+      font-weight: 720;
+      font-size: 0.92rem;
+    }
+
+    input[type="checkbox"] { width: 18px; height: 18px; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .stat {
+      padding: 10px;
+      border-radius: 15px;
+      background: rgba(255,255,255,0.5);
+    }
+
+    .stat strong {
+      display: block;
+      font-size: 1.2rem;
+    }
+
+    .stat span {
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 0.86rem;
+      line-height: 1.42;
+    }
+
+    .toast {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      z-index: 3;
+      transform: translateX(-50%);
+      max-width: min(520px, calc(100% - 36px));
+      padding: 11px 14px;
+      border-radius: 999px;
+      color: var(--ink);
+      background: rgba(255, 250, 239, 0.92);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      font-weight: 800;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    @media (max-width: 820px) {
+      html, body { overflow: auto; }
+      #app {
+        position: static;
+        min-height: 100vh;
+        grid-template-columns: 1fr;
+        padding: 12px;
+      }
+      aside { max-height: none; border-radius: 22px; }
+      main { min-height: 62vh; border-radius: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <aside aria-label="Loom controls">
+      <div>
+        <h1>Stitchmouse</h1>
+        <p class="subtitle">A peaceful work-safe loom toy. Pick yarn, guide the little mouse, and thread a randomly generated loom at your own pace.</p>
+      </div>
+
+      <section class="card" aria-labelledby="loom-options-title">
+        <p class="small-title" id="loom-options-title">Loom</p>
+        <div class="buttons">
+          <button class="primary" id="newLoomBtn" type="button">Random loom</button>
+          <div class="button-row">
+            <button id="clearBtn" type="button">Clear yarn</button>
+            <button id="saveBtn" type="button">Save PNG</button>
+          </div>
+          <select id="paceSelect" aria-label="Rotation pace">
+            <option value="slow">Slow rotation</option>
+            <option value="still">Almost still</option>
+            <option value="flow">Flowy rotation</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="yarn-title">
+        <p class="small-title" id="yarn-title">Yarn colors + patterns</p>
+        <div class="swatches" id="swatches"></div>
+      </section>
+
+      <section class="card" aria-labelledby="access-title">
+        <p class="small-title" id="access-title">Accessibility</p>
+        <label class="toggle"><input type="checkbox" id="contrastToggle" /> High contrast</label>
+        <label class="toggle"><input type="checkbox" id="motionToggle" /> Reduced motion</label>
+        <label class="toggle"><input type="checkbox" id="labelsToggle" checked /> Peg numbers</label>
+      </section>
+
+      <section class="card" aria-labelledby="progress-title">
+        <p class="small-title" id="progress-title">Progress</p>
+        <div class="stats">
+          <div class="stat"><strong id="stitchCount">0</strong><span>stitches</span></div>
+          <div class="stat"><strong id="pegCount">0</strong><span>pegs</span></div>
+        </div>
+        <p class="hint">Move near a peg and click, or hold the mouse button while drifting around the loom. Space threads the nearest peg. R makes a new loom.</p>
+      </section>
+    </aside>
+
+    <main aria-label="Interactive loom canvas">
+      <div id="canvas-holder"></div>
+      <div class="toast" id="toast">Click pegs to start threading. No timer. No losing. Just a little mouse and yarn.</div>
+    </main>
+  </div>
+
+  <script>
+    p5.disableFriendlyErrors = true;
+
+    const yarns = [
+      { name: 'red zigzag', base: '#e84f4f', pattern: 'zigzag' },
+      { name: 'blue dots', base: '#3f7de3', pattern: 'dots' },
+      { name: 'green stripes', base: '#43a76f', pattern: 'stripes' },
+      { name: 'gold stars', base: '#e6b93f', pattern: 'stars' },
+      { name: 'purple braid', base: '#9b6de3', pattern: 'braid' },
+      { name: 'pink hearts', base: '#e971a8', pattern: 'hearts' },
+      { name: 'cream fluffy', base: '#fff0c9', pattern: 'fluffy' },
+      { name: 'black dash', base: '#2d2a2f', pattern: 'dash' }
+    ];
+
+    const state = {
+      loom: null,
+      selectedYarn: 0,
+      stitches: [],
+      hoverPeg: -1,
+      lastPeg: -1,
+      rotation: 0,
+      targetRotation: 0,
+      reducedMotion: false,
+      showLabels: true,
+      highContrast: false,
+      pace: 'slow',
+      toastUntil: 0,
+      seed: Date.now() % 100000
+    };
+
+    const els = {};
+
+    function setupControls() {
+      els.swatches = document.getElementById('swatches');
+      els.stitchCount = document.getElementById('stitchCount');
+      els.pegCount = document.getElementById('pegCount');
+      els.toast = document.getElementById('toast');
+      yarns.forEach((yarn, index) => {
+        const btn = document.createElement('button');
+        btn.className = 'swatch';
+        btn.type = 'button';
+        btn.setAttribute('aria-label', yarn.name + ' yarn');
+        btn.setAttribute('aria-pressed', index === 0 ? 'true' : 'false');
+        btn.dataset.label = yarn.pattern;
+        btn.style.background = swatchBackground(yarn);
+        btn.addEventListener('click', () => selectYarn(index));
+        els.swatches.appendChild(btn);
+      });
+
+      document.getElementById('newLoomBtn').addEventListener('click', () => newLoom());
+      document.getElementById('clearBtn').addEventListener('click', () => clearYarn());
+      document.getElementById('saveBtn').addEventListener('click', () => saveCanvas('stitchmouse-loom', 'png'));
+      document.getElementById('contrastToggle').addEventListener('change', (e) => {
+        state.highContrast = e.target.checked;
+        document.body.classList.toggle('high-contrast', state.highContrast);
+      });
+      document.getElementById('motionToggle').addEventListener('change', (e) => {
+        state.reducedMotion = e.target.checked;
+        document.body.classList.toggle('reduced-motion', state.reducedMotion);
+      });
+      document.getElementById('labelsToggle').addEventListener('change', (e) => state.showLabels = e.target.checked);
+      document.getElementById('paceSelect').addEventListener('change', (e) => state.pace = e.target.value);
+    }
+
+    function swatchBackground(yarn) {
+      if (yarn.pattern === 'dots') return `radial-gradient(circle, white 0 12%, transparent 14%) 0 0 / 12px 12px, ${yarn.base}`;
+      if (yarn.pattern === 'stripes') return `repeating-linear-gradient(45deg, ${yarn.base}, ${yarn.base} 7px, rgba(255,255,255,0.7) 8px, rgba(255,255,255,0.7) 12px)`;
+      if (yarn.pattern === 'zigzag') return `linear-gradient(135deg, transparent 25%, rgba(255,255,255,.75) 25% 35%, transparent 35% 65%, rgba(255,255,255,.75) 65% 75%, transparent 75%), ${yarn.base}`;
+      if (yarn.pattern === 'stars') return `radial-gradient(circle at 30% 35%, white 0 7%, transparent 8%), radial-gradient(circle at 70% 68%, white 0 7%, transparent 8%), ${yarn.base}`;
+      if (yarn.pattern === 'braid') return `repeating-linear-gradient(120deg, rgba(255,255,255,.65) 0 5px, transparent 6px 12px), repeating-linear-gradient(60deg, rgba(0,0,0,.12) 0 5px, transparent 6px 12px), ${yarn.base}`;
+      if (yarn.pattern === 'hearts') return `radial-gradient(circle at 35% 38%, white 0 8%, transparent 9%), radial-gradient(circle at 48% 38%, white 0 8%, transparent 9%), ${yarn.base}`;
+      if (yarn.pattern === 'fluffy') return `radial-gradient(circle, rgba(255,255,255,.9), transparent 45%) 0 0 / 10px 10px, ${yarn.base}`;
+      return `repeating-linear-gradient(90deg, white 0 8px, transparent 8px 14px), ${yarn.base}`;
+    }
+
+    function selectYarn(index) {
+      state.selectedYarn = index;
+      [...els.swatches.children].forEach((btn, i) => btn.setAttribute('aria-pressed', i === index ? 'true' : 'false'));
+      showToast('Selected ' + yarns[index].name + '.');
+    }
+
+    function setup() {
+      setupControls();
+      const holder = document.getElementById('canvas-holder');
+      const canvas = createCanvas(holder.clientWidth, holder.clientHeight);
+      canvas.parent('canvas-holder');
+      pixelDensity(1);
+      colorMode(RGB, 255, 255, 255, 1);
+      textFont('system-ui');
+      newLoom();
+    }
+
+    function windowResized() {
+      const holder = document.getElementById('canvas-holder');
+      resizeCanvas(holder.clientWidth, holder.clientHeight);
+      makeLoom(state.loom?.kind || 'round', state.loom?.pegCount || 18);
+    }
+
+    function newLoom() {
+      state.seed = Math.floor(Math.random() * 1000000);
+      randomSeed(state.seed);
+      noiseSeed(state.seed);
+      const kinds = ['round', 'oval', 'heart', 'flower', 'star'];
+      const kind = random(kinds);
+      const pegCount = Math.floor(random(12, 29));
+      state.stitches = [];
+      state.lastPeg = -1;
+      makeLoom(kind, pegCount);
+      showToast(`New ${kind} loom with ${pegCount} pegs.`);
+      updateStats();
+    }
+
+    function clearYarn() {
+      state.stitches = [];
+      state.lastPeg = -1;
+      showToast('Yarn cleared. Start a fresh thread.');
+      updateStats();
+    }
+
+    function makeLoom(kind, pegCount) {
+      const cx = width * 0.5;
+      const cy = height * 0.52;
+      const baseRadius = Math.min(width, height) * 0.31;
+      const pegs = [];
+
+      for (let i = 0; i < pegCount; i++) {
+        const a = -HALF_PI + TWO_PI * i / pegCount;
+        let r = baseRadius;
+        let sx = 1, sy = 1;
+        if (kind === 'oval') { sx = 1.24; sy = 0.76; }
+        if (kind === 'flower') r = baseRadius * (0.88 + 0.14 * Math.sin(a * 6));
+        if (kind === 'star') r = baseRadius * (i % 2 ? 0.78 : 1.02);
+        if (kind === 'heart') {
+          const t = a + HALF_PI;
+          const x = 16 * Math.pow(Math.sin(t), 3);
+          const y = -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t));
+          pegs.push({ x: cx + x * baseRadius / 17, y: cy + y * baseRadius / 17, a });
+          continue;
+        }
+        pegs.push({ x: cx + Math.cos(a) * r * sx, y: cy + Math.sin(a) * r * sy, a });
+      }
+      state.loom = { kind, pegCount, pegs, cx, cy, radius: baseRadius };
+    }
+
+    function draw() {
+      clear();
+      drawDesk();
+      if (!state.loom) return;
+      updateRotation();
+      const pegPositions = transformedPegs();
+      state.hoverPeg = nearestPeg(pegPositions);
+      if (mouseIsPressed && insideCanvas()) threadNearest();
+      drawLoomBase(pegPositions);
+      drawThreads(pegPositions);
+      drawPegs(pegPositions);
+      drawMouseCursor(pegPositions);
+      drawToast();
+    }
+
+    function drawDesk() {
+      noStroke();
+      for (let i = 0; i < 80; i++) {
+        const x = (i * 89 + state.seed * 0.03) % width;
+        const y = (i * 47 + state.seed * 0.07) % height;
+        fill(255, 248, 235, 0.08);
+        ellipse(x, y, 120 + (i % 5) * 30, 22);
+      }
+      // yarn balls / desk objects
+      drawYarnBall(width - 110, 96, 30, '#e971a8');
+      drawYarnBall(width - 58, 134, 24, '#43a76f');
+      drawMug(78, height - 95);
+    }
+
+    function drawYarnBall(x, y, r, c) {
+      push();
+      translate(x, y);
+      noStroke(); fill(c); ellipse(0, 0, r * 2);
+      stroke(255, 255, 255, 0.45); strokeWeight(2); noFill();
+      for (let i = 0; i < 5; i++) arc(0, 0, r * 1.6, r * (0.45 + i * 0.2), i, PI + i);
+      pop();
+    }
+
+    function drawMug(x, y) {
+      push(); translate(x, y);
+      noStroke(); fill(255, 250, 239, 0.75); rect(-28, -22, 56, 48, 14);
+      noFill(); stroke(255, 250, 239, 0.75); strokeWeight(8); arc(30, 0, 32, 28, -HALF_PI, HALF_PI);
+      noStroke(); fill(112, 80, 56, 0.18); ellipse(0, -18, 48, 13);
+      pop();
+    }
+
+    function updateRotation() {
+      if (state.reducedMotion) return;
+      const dx = mouseX - state.loom.cx;
+      const dy = mouseY - state.loom.cy;
+      const angle = Math.atan2(dy, dx);
+      const pace = state.pace === 'flow' ? 0.018 : state.pace === 'still' ? 0.0025 : 0.007;
+      state.targetRotation = angle * (state.pace === 'flow' ? 0.22 : 0.1);
+      state.rotation += (state.targetRotation - state.rotation) * pace;
+    }
+
+    function transformedPegs() {
+      const { cx, cy, pegs } = state.loom;
+      const c = Math.cos(state.rotation);
+      const s = Math.sin(state.rotation);
+      return pegs.map((p, i) => {
+        const dx = p.x - cx;
+        const dy = p.y - cy;
+        return { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c, i };
+      });
+    }
+
+    function drawLoomBase(pegs) {
+      push();
+      noFill();
+      stroke(120, 74, 38, 0.28); strokeWeight(24); beginShape();
+      pegs.forEach(p => curveVertex(p.x, p.y));
+      pegs.slice(0, 3).forEach(p => curveVertex(p.x, p.y));
+      endShape();
+      stroke(244, 196, 130, 0.75); strokeWeight(13); beginShape();
+      pegs.forEach(p => curveVertex(p.x, p.y));
+      pegs.slice(0, 3).forEach(p => curveVertex(p.x, p.y));
+      endShape();
+      pop();
+    }
+
+    function drawThreads(pegs) {
+      if (!state.stitches.length) return;
+      push();
+      noFill();
+      for (let i = 0; i < state.stitches.length - 1; i++) {
+        const a = pegs[state.stitches[i].peg];
+        const b = pegs[state.stitches[i + 1].peg];
+        const yarn = yarns[state.stitches[i + 1].yarn];
+        drawThreadSegment(a.x, a.y, b.x, b.y, yarn, i);
+      }
+      pop();
+    }
+
+    function drawThreadSegment(x1, y1, x2, y2, yarn, index) {
+      const cx = (x1 + x2) / 2;
+      const cy = (y1 + y2) / 2;
+      const bow = 18 * Math.sin(index * 1.7 + state.seed);
+      const nx = -(y2 - y1);
+      const ny = x2 - x1;
+      const len = Math.sqrt(nx * nx + ny * ny) || 1;
+      const mx = cx + nx / len * bow;
+      const my = cy + ny / len * bow;
+
+      stroke(68, 42, 30, 0.16); strokeWeight(10); noFill();
+      bezier(x1, y1, mx, my, mx, my, x2, y2);
+      stroke(yarn.base); strokeWeight(6); noFill();
+      bezier(x1, y1, mx, my, mx, my, x2, y2);
+      drawThreadPattern(x1, y1, x2, y2, yarn);
+    }
+
+    function drawThreadPattern(x1, y1, x2, y2, yarn) {
+      const steps = Math.max(5, Math.floor(dist(x1, y1, x2, y2) / 22));
+      strokeWeight(2);
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const x = lerp(x1, x2, t);
+        const y = lerp(y1, y2, t);
+        if (yarn.pattern === 'dots' || yarn.pattern === 'stars' || yarn.pattern === 'hearts') {
+          noStroke(); fill(255, 255, 255, 0.76); ellipse(x, y, yarn.pattern === 'stars' ? 5 : 4);
+        } else if (yarn.pattern === 'stripes' || yarn.pattern === 'dash') {
+          stroke(255, 255, 255, 0.68); line(x - 4, y - 4, x + 4, y + 4);
+        } else if (yarn.pattern === 'zigzag') {
+          stroke(255, 255, 255, 0.7); point(x, y + Math.sin(i) * 4);
+        } else if (yarn.pattern === 'braid') {
+          stroke(255, 255, 255, 0.62); line(x - 3, y + 3, x + 3, y - 3);
+        } else if (yarn.pattern === 'fluffy') {
+          noStroke(); fill(255, 255, 255, 0.42); ellipse(x + Math.sin(i) * 3, y + Math.cos(i) * 3, 8);
+        }
+      }
+    }
+
+    function drawPegs(pegs) {
+      pegs.forEach((p, idx) => {
+        const hot = idx === state.hoverPeg;
+        noStroke(); fill(80, 48, 28, 0.2); ellipse(p.x + 2, p.y + 4, hot ? 27 : 21, hot ? 27 : 21);
+        fill(hot ? '#fff5d4' : '#e2aa68'); ellipse(p.x, p.y, hot ? 25 : 19, hot ? 25 : 19);
+        fill('#8b572d'); ellipse(p.x - 2, p.y - 2, hot ? 7 : 5, hot ? 7 : 5);
+        if (state.showLabels) {
+          fill(state.highContrast ? '#000' : 'rgba(48,36,30,0.68)'); noStroke(); textAlign(CENTER, CENTER); textSize(10); textStyle(BOLD); text(idx + 1, p.x, p.y - 23);
+        }
+      });
+    }
+
+    function drawMouseCursor(pegs) {
+      const target = state.hoverPeg >= 0 ? pegs[state.hoverPeg] : { x: mouseX, y: mouseY };
+      const x = lerp(mouseX, target.x, state.hoverPeg >= 0 ? 0.12 : 0);
+      const y = lerp(mouseY, target.y, state.hoverPeg >= 0 ? 0.12 : 0);
+      push();
+      translate(x, y);
+      const face = Math.atan2(mouseY - pmouseY, mouseX - pmouseX || 1);
+      rotate(face * 0.08);
+      noStroke();
+      fill(110, 103, 101, 0.28); ellipse(4, 10, 34, 14);
+      fill('#b9b0ad'); ellipse(0, 0, 30, 22);
+      fill('#c9c1be'); ellipse(14, -4, 17, 14);
+      fill('#d8cfcc'); ellipse(13, -13, 10, 10); ellipse(2, -12, 9, 9);
+      fill('#241b19'); ellipse(20, -5, 3, 3); ellipse(10, -7, 2.2, 2.2);
+      stroke('#9a8780'); strokeWeight(3); noFill(); arc(-14, 4, 30, 22, 0.05, PI * 0.8);
+      // thimble hat
+      noStroke(); fill('#8e7dff'); rect(5, -22, 14, 13, 4); fill(255,255,255,0.35); ellipse(12, -18, 3);
+      // yarn in mouth
+      const yarn = yarns[state.selectedYarn];
+      stroke(yarn.base); strokeWeight(3); line(22, -2, 34, 1);
+      pop();
+    }
+
+    function nearestPeg(pegs) {
+      if (!insideCanvas()) return -1;
+      let best = -1;
+      let bestD = Infinity;
+      for (const p of pegs) {
+        const d = dist(mouseX, mouseY, p.x, p.y);
+        if (d < bestD) { bestD = d; best = p.i; }
+      }
+      return bestD < 48 ? best : -1;
+    }
+
+    function threadNearest() {
+      const peg = state.hoverPeg;
+      if (peg < 0 || peg === state.lastPeg) return;
+      state.stitches.push({ peg, yarn: state.selectedYarn });
+      state.lastPeg = peg;
+      updateStats();
+      if (state.stitches.length % 10 === 0) showToast(`${state.stitches.length} calm stitches. Keep drifting.`);
+    }
+
+    function mousePressed() { threadNearest(); }
+
+    function keyPressed() {
+      if (key === 'r' || key === 'R') newLoom();
+      if (key === 'c' || key === 'C') clearYarn();
+      if (key === 's' || key === 'S') saveCanvas('stitchmouse-loom', 'png');
+      if (key === ' ') threadNearest();
+      if (key >= '1' && key <= '8') selectYarn(Number(key) - 1);
+    }
+
+    function insideCanvas() {
+      return mouseX >= 0 && mouseY >= 0 && mouseX <= width && mouseY <= height;
+    }
+
+    function updateStats() {
+      if (!els.stitchCount) return;
+      els.stitchCount.textContent = String(state.stitches.length);
+      els.pegCount.textContent = String(state.loom?.pegCount || 0);
+    }
+
+    function showToast(message) {
+      els.toast.textContent = message;
+      state.toastUntil = millis() + 2600;
+    }
+
+    function drawToast() {
+      els.toast.style.opacity = millis() < state.toastUntil ? '1' : '0.82';
+    }
+  </script>
+</body>
+</html>
